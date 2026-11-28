@@ -48,7 +48,7 @@ pipeline {
         stage('Build') {
             steps {
                 echo 'Stage: Build -> mvn clean compile'
-                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -DskipTests clean compile'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -DskipTests clean compile'
             }
         }
 
@@ -59,21 +59,21 @@ pipeline {
         stage('Static Analysis') {
             steps {
                 echo 'Stage: Static Analysis -> mvn checkstyle:check'
-                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B checkstyle:check'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 checkstyle:check'
             }
         }
 
         stage('Test') {
             steps {
                 echo 'Stage: Test -> mvn test'
-                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B test'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 test'
             }
         }
 
         stage('Package') {
             steps {
                 echo 'Stage: Package -> mvn package -DskipTests'
-                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B package -DskipTests'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 package -DskipTests'
             }
         }
 
