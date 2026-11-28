@@ -93,6 +93,13 @@ public final class Main {
             return;
         }
 
+        // Временная правка для лабораторной работы № 8: версия, которая
+        // проходит проверку конфигурации, но не проходит проверку запуска.
+        if (!hasArgument(args, CHECK_CONFIG_ARGUMENT)) {
+            LOG.error("[RESULT] FAILED: сломанная версия приложения (проверка отката)");
+            System.exit(9);
+        }
+
         Config.print();
 
         ApplicationMetrics metrics = MetricsRegistry.getMetrics();
