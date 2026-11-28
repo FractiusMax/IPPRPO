@@ -103,7 +103,7 @@ pipeline {
                     def jar = "target\\${env.APP_JAR_NAME}"
                     echo "Stage: Verify JAR -> проверка наличия ${jar}"
                     bat "chcp 65001 >nul & if not exist \"${jar}\" (echo [VERIFY FAIL] JAR-файл не найден: ${jar} & exit /b 1)"
-                    bat "chcp 65001 >nul & echo [VERIFY OK] JAR-файл найден & dir \"${jar}\""
+                    bat "chcp 65001 >nul & echo [VERIFY OK] JAR-файл найден & dir /B \"${jar}\""
                 }
             }
         }
@@ -158,7 +158,10 @@ pipeline {
                     bat "chcp 65001 >nul & if not exist \"${deploy}\\${env.APP_JAR_NAME}\" (echo [DEPLOY FAIL] JAR-файл не скопирован в каталог развертывания & exit /b 1)"
                     bat "chcp 65001 >nul & if not exist \"${deploy}\\config\\dev.properties\" (echo [DEPLOY FAIL] dev.properties не скопирован & exit /b 1)"
                     bat "chcp 65001 >nul & if not exist \"${deploy}\\config\\test.properties\" (echo [DEPLOY FAIL] test.properties не скопирован & exit /b 1)"
-                    bat "chcp 65001 >nul & echo [DEPLOY OK] Файлы размещены в каталоге развертывания & dir \"${deploy}\""
+                    // Вывод dir /B: только имена файлов. Обычный dir печатает
+                    // локализованные заголовки в системной кодировке, и они
+                    // нечитаемы в Console Output Jenkins.
+                    bat "chcp 65001 >nul & echo [DEPLOY OK] Файлы размещены в каталоге развертывания & dir /B \"${deploy}\""
                 }
             }
         }
