@@ -46,6 +46,14 @@ pipeline {
         }
 
         stage('Build') {
+            environment {
+                // JAVA_TOOL_OPTIONS наследуется всеми JVM, которые запускает
+                // Maven, включая отдельный процесс тестов surefire.
+                // Флаги -D в командной строке Maven действуют только на сам
+                // Maven, поэтому кириллица из тестов попадала в Console
+                // Output в системной кодировке.
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
             steps {
                 echo 'Stage: Build -> mvn clean compile'
                 bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -DskipTests clean compile'
@@ -57,6 +65,9 @@ pipeline {
         // goal check использует файл правил checkstyle.xml и завершает сборку
         // с ошибкой при обнаружении нарушений.
         stage('Static Analysis') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
             steps {
                 echo 'Stage: Static Analysis -> mvn checkstyle:check'
                 bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 checkstyle:check'
@@ -64,6 +75,9 @@ pipeline {
         }
 
         stage('Test') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
             steps {
                 echo 'Stage: Test -> mvn test'
                 bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 test'
@@ -71,6 +85,9 @@ pipeline {
         }
 
         stage('Package') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
             steps {
                 echo 'Stage: Package -> mvn package -DskipTests'
                 bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 package -DskipTests'
