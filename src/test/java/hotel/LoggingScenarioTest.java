@@ -40,7 +40,7 @@ class LoggingScenarioTest {
 
     @BeforeEach
     void setUp() {
-        service = new BookingService(new InMemoryBookingRepository());
+        service = new BookingService(new InMemoryBookingRepository(), TestConfigs.dev());
 
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         serviceLogger = context.getLogger(LOGGER_NAME);
@@ -99,7 +99,7 @@ class LoggingScenarioTest {
 
     @Test
     void storageFailureIsLoggedWithErrorLevel() {
-        BookingService failing = new BookingService(new FailingRepository());
+        BookingService failing = new BookingService(new FailingRepository(), TestConfigs.dev());
 
         assertThrows(RuntimeException.class,
                 () -> failing.book(new Guest(1, "Иванов"), new Room(101, "Стандарт"),

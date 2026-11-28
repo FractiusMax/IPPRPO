@@ -37,3 +37,13 @@ _tools/
 
 # Прочее
 *.bak
+
+# Локальный файл с секретами (ЛР №7): фиктивный административный токен.
+# Обычные конфигурации config/dev.properties и config/test.properties
+# остаются доступными из Git - в .gitignore попадает только local.properties.
+config/local.properties
+
+# Материалы лабораторных работ №7 и №8 (отчёты, логи, схемы)
+_docs/
+_lab7/
+_lab8/

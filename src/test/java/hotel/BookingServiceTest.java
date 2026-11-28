@@ -23,7 +23,7 @@ class BookingServiceTest {
     @BeforeEach
     void setUp() {
         repository = new InMemoryBookingRepository();
-        service = new BookingService(repository);
+        service = new BookingService(repository, TestConfigs.dev());
         guest = new Guest(1, "Иванов");
         room = new Room(101, "Стандарт");
     }

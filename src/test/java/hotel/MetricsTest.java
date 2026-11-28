@@ -46,7 +46,7 @@ class MetricsTest {
     void setUp() {
         registry = new SimpleMeterRegistry();
         metrics = new ApplicationMetrics(registry);
-        service = new BookingService(new InMemoryBookingRepository(), metrics);
+        service = new BookingService(new InMemoryBookingRepository(), TestConfigs.dev(), metrics);
         guest = new Guest(1, "Иванов");
         room = new Room(101, "Стандарт");
     }
@@ -149,7 +149,7 @@ class MetricsTest {
                 new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         ApplicationMetrics endpointMetrics = new ApplicationMetrics(prometheusRegistry);
         BookingService endpointService =
-                new BookingService(new InMemoryBookingRepository(), endpointMetrics);
+                new BookingService(new InMemoryBookingRepository(), TestConfigs.dev(), endpointMetrics);
         endpointService.book(guest, room, CHECK_IN, CHECK_OUT);
 
         MetricsHttpServer server = new MetricsHttpServer(prometheusRegistry, 0);

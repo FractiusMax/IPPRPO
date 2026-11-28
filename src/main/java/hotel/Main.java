@@ -1,9 +1,12 @@
 package hotel;
 
+import ch.qos.logback.classic.Level;
+import hotel.config.ApplicationConfig;
+import hotel.config.ConfigLoader;
+import hotel.config.ConfigurationException;
 import hotel.metrics.ApplicationMetrics;
 import hotel.metrics.MetricsHttpServer;
 import hotel.metrics.MetricsRegistry;
-import hotel.model.Booking;
 import hotel.model.Guest;
 import hotel.model.Room;
 import hotel.repository.BookingRepository;
@@ -17,12 +20,31 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.time.LocalDate;
 
-
+/**
+ * Точка входа приложения "Отель".
+ *
+ * <p>Режимы запуска:</p>
+ * <ul>
+ *     <li>без аргументов — загрузка конфигурации окружения и выполнение
+ *     демонстрационного сценария с проверкой ожидаемого результата;</li>
+ *     <li>{@code --check-config} — только проверка конфигурации выбранного
+ *     окружения (используется на этапе проверки конфигурации в Jenkins);</li>
+ *     <li>{@code --serve} — демонстрационные операции в цикле с публикацией
+ *     метрик Prometheus (режим лабораторной работы № 6).</li>
+ * </ul>
+ *
+ * <p>Путь к файлу конфигурации передаётся системным свойством
+ * {@code -Dapp.config=путь} или переменной окружения {@code APP_CONFIG=путь}.</p>
+ */
 public final class Main {
 
     private static final Logger LOG = LoggerFactory.getLogger(Main.class);
 
     private static final String SERVE_ARGUMENT = "--serve";
+
+    private static final String CHECK_CONFIG_ARGUMENT = "--check-config";
+
+    public static final String EXPECTED_ENVIRONMENT_PROPERTY = "app.expected.environment";
 
     private static final String METRICS_PORT_KEY = "metrics.port";
 
@@ -32,24 +54,106 @@ public final class Main {
 
     private static final int DEFAULT_DEMO_INTERVAL_SECONDS = 5;
 
+    private static final int EXIT_CODE_OK = 0;
+
+    private static final int EXIT_CODE_CONFIG_ERROR = 2;
+
+    private static final int EXIT_CODE_SCENARIO_FAILED = 3;
+
     private Main() {
     }
 
 
     public static void main(String[] args) {
+        ApplicationConfig config;
+        try {
+            config = ConfigLoader.load();
+        } catch (ConfigurationException e) {
+            LOG.error("[CONFIG-ERROR] {}", e.getMessage());
+            System.exit(EXIT_CODE_CONFIG_ERROR);
+            return;
+        }
+
+        applyLoggingLevel(config);
+        printConfiguration(config);
+
+        String expectedEnvironment = System.getProperty(EXPECTED_ENVIRONMENT_PROPERTY);
+        if (expectedEnvironment != null && !expectedEnvironment.trim().isEmpty()
+                && !expectedEnvironment.trim().equalsIgnoreCase(config.getEnvironment())) {
+            LOG.error("[CONFIG-ERROR] Запрошено окружение '{}', но загружено '{}'",
+                    expectedEnvironment, config.getEnvironment());
+            System.exit(EXIT_CODE_CONFIG_ERROR);
+            return;
+        }
+
+        if (hasArgument(args, CHECK_CONFIG_ARGUMENT)) {
+            LOG.info("[CONFIG-CHECK] OK: конфигурация окружения '{}' загружена и корректна",
+                    config.getEnvironment());
+            System.exit(EXIT_CODE_OK);
+            return;
+        }
+
         Config.print();
 
         ApplicationMetrics metrics = MetricsRegistry.getMetrics();
         PrometheusMeterRegistry registry = MetricsRegistry.getRegistry();
         BookingRepository repository = new InMemoryBookingRepository();
-        BookingService service = new BookingService(repository, metrics);
+        BookingService service = new BookingService(repository, config, metrics);
 
-        if (args.length > 0 && SERVE_ARGUMENT.equals(args[0])) {
+        if (hasArgument(args, SERVE_ARGUMENT)) {
             serve(service, registry);
-        } else {
-            runScenarios(service);
-            printMetrics(registry);
+            return;
         }
+
+        DemoResult result = new DemoScenario(service, config).run();
+        for (String step : result.getSteps()) {
+            LOG.info("[SCENARIO] {}", step);
+        }
+        for (String failure : result.getFailures()) {
+            LOG.error("[SCENARIO-FAIL] {}", failure);
+        }
+        printMetrics(registry);
+
+        if (result.isOk()) {
+            LOG.info("[RESULT] OK");
+            System.exit(EXIT_CODE_OK);
+            return;
+        }
+        LOG.error("[RESULT] FAILED");
+        System.exit(EXIT_CODE_SCENARIO_FAILED);
+    }
+
+
+    private static void printConfiguration(ApplicationConfig config) {
+        LOG.info("[CONFIG] app.name={}", config.getAppName());
+        LOG.info("[CONFIG] environment={}", config.getEnvironment());
+        LOG.info("[CONFIG] room.max.guests={}", config.getMaxGuestsPerRoom());
+        LOG.info("[CONFIG] booking.min.nights={}", config.getMinNights());
+        LOG.info("[CONFIG] logging.level={}", config.getLoggingLevel());
+        LOG.info("[CONFIG] source={}", config.getSource());
+    }
+
+
+    private static void applyLoggingLevel(ApplicationConfig config) {
+        Level level = Level.toLevel(config.getLoggingLevel(), Level.INFO);
+        Logger root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        if (root instanceof ch.qos.logback.classic.Logger) {
+            ((ch.qos.logback.classic.Logger) root).setLevel(level);
+        }
+        Logger hotelLogger = LoggerFactory.getLogger("hotel");
+        if (hotelLogger instanceof ch.qos.logback.classic.Logger) {
+            ((ch.qos.logback.classic.Logger) hotelLogger).setLevel(level);
+        }
+    }
+
+
+    private static boolean hasArgument(String[] args, String argument) {
+        for (String current : args) {
+            if (argument.equals(current)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -85,34 +189,6 @@ public final class Main {
         }
     }
 
-
-    private static void runScenarios(BookingService service) {
-        Room room = new Room(101, "Стандарт");
-        Guest ivan = new Guest(1, "Иванов");
-        Guest petrov = new Guest(2, "Петров");
-
-        Booking first = service.book(ivan, room,
-                LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 15));
-        LOG.info("Создана бронь: {}", first);
-
-        try {
-            service.book(petrov, room,
-                    LocalDate.of(2026, 1, 12), LocalDate.of(2026, 1, 18));
-        } catch (IllegalStateException e) {
-            LOG.warn("Бронирование отклонено: {}", e.getMessage());
-        }
-
-        try {
-            service.book(petrov, room,
-                    LocalDate.of(2026, 1, 20), LocalDate.of(2026, 1, 18));
-        } catch (IllegalArgumentException e) {
-            LOG.error("Бронирование не выполнено: {}", e.getMessage());
-        }
-
-        Booking second = service.book(petrov, room,
-                LocalDate.of(2026, 1, 15), LocalDate.of(2026, 1, 20));
-        LOG.info("Создана бронь: {}", second);
-    }
 
     private static void runDemoCycle(BookingService service, int cycle) {
         LocalDate checkIn = LocalDate.of(2026, 1, 1).plusDays(10L * (cycle - 1));

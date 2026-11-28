@@ -25,6 +25,8 @@ public final class ApplicationMetrics {
 
     public static final String BOOKINGS_BY_ROOM_TYPE = "hotel.bookings.by.room.type";
 
+    public static final String ADMIN_CANCELLATIONS = "hotel.admin.cancellations";
+
     public static final String TAG_ROOM_TYPE = "room_type";
 
     private final MeterRegistry registry;
@@ -42,6 +44,8 @@ public final class ApplicationMetrics {
     private final Counter bookingsConflict;
 
     private final Counter bookingsError;
+
+    private final Counter adminCancellations;
 
 
     public ApplicationMetrics(MeterRegistry registry) {
@@ -67,6 +71,9 @@ public final class ApplicationMetrics {
                 .register(registry);
         this.bookingsError = Counter.builder(BOOKINGS_ERROR)
                 .description("Ошибки выполнения операции бронирования")
+                .register(registry);
+        this.adminCancellations = Counter.builder(ADMIN_CANCELLATIONS)
+                .description("Количество административных отмен бронирования")
                 .register(registry);
     }
 
@@ -113,5 +120,9 @@ public final class ApplicationMetrics {
 
     public void recordBookingError() {
         bookingsError.increment();
+    }
+
+    public void recordAdminCancellation() {
+        adminCancellations.increment();
     }
 }

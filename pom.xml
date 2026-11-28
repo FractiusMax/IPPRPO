@@ -11,7 +11,7 @@
 
     <packaging>jar</packaging>
 
-    <name>Hotel System (LR6)</name>
+    <name>Hotel System (LR6-LR8)</name>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -26,6 +26,7 @@
         <maven.surefire-plugin.version>3.2.5</maven.surefire-plugin.version>
         <maven.jar-plugin.version>3.4.1</maven.jar-plugin.version>
         <maven-dependency-plugin.version>3.8.1</maven-dependency-plugin.version>
+        <maven-shade-plugin.version>3.6.0</maven-shade-plugin.version>
 
         <slf4j.version>2.0.20</slf4j.version>
         <logback.version>1.6.6</logback.version>
@@ -113,6 +114,51 @@
                         </manifest>
                     </archive>
                 </configuration>
+            </plugin>
+
+            <!-- ЛР №8. Исполняемый JAR-файл ( fat jar ):
+                 все runtime-зависимости помещаются внутрь application.jar,
+                 поэтому приложение запускается одной командой
+                     java -jar application.jar
+                 и не требует отдельного каталога lib рядом с собой. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>${maven-shade-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>executable-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <finalName>application</finalName>
+                            <shadedArtifactAttached>true</shadedArtifactAttached>
+                            <shadedClassifierName>all</shadedClassifierName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>hotel.Main</mainClass>
+                                </transformer>
+                                <transformer
+                                        implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
