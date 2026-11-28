@@ -94,19 +94,22 @@ pipeline {
             }
         }
 
-        // ЛР №8. Проверка исполняемого JAR-файла до развертывания.
+        // ЛР №8. Проверка исполняемого JAR-файла до развёртывания.
+        // Проверка и сообщение об успехе - разные команды bat: в cmd.exe
+        // команда после блока "if (...)" выполняться не будет.
         stage('Verify JAR') {
             steps {
                 script {
                     def jar = "target\\${env.APP_JAR_NAME}"
                     echo "Stage: Verify JAR -> проверка наличия ${jar}"
-                    bat "chcp 65001 >nul & if not exist \"${jar}\" (echo [VERIFY FAIL] JAR-файл не найден: ${jar} & exit /b 1) & echo [VERIFY OK] JAR-файл найден & dir ${jar}"
+                    bat "chcp 65001 >nul & if not exist \"${jar}\" (echo [VERIFY FAIL] JAR-файл не найден: ${jar} & exit /b 1)"
+                    bat "chcp 65001 >nul & echo [VERIFY OK] JAR-файл найден & dir \"${jar}\""
                 }
             }
         }
 
         // ЛР №7. Проверка конфигурации выбранного окружения.
-        // Это отдельное действие: конфигурация проверяется до развертывания,
+        // Это отдельное действие: конфигурация проверяется до развёртывания,
         // запуск приложения выполняется на следующих этапах.
         stage('Config Check') {
             steps {
@@ -114,7 +117,8 @@ pipeline {
                     def configPath = "config\\${params.ENVIRONMENT}.properties"
                     echo "Stage: Config Check -> проверка конфигурации окружения '${params.ENVIRONMENT}'"
                     echo "Файл конфигурации: ${configPath}"
-                    def status = bat(returnStatus: true, script: "chcp 65001 >nul & if not exist \"${configPath}\" (echo [CONFIG-CHECK FAIL] Файл конфигурации не найден: ${configPath} & exit /b 1) & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${configPath}\" -jar \"target\\${env.APP_JAR_NAME}\" --check-config")
+                    bat "chcp 65001 >nul & if not exist \"${configPath}\" (echo [CONFIG-CHECK FAIL] Файл конфигурации не найден: ${configPath} & exit /b 1)"
+                    def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${configPath}\" -jar \"target\\${env.APP_JAR_NAME}\" --check-config")
                     if (status != 0) {
                         error("Конфигурация окружения '${params.ENVIRONMENT}' отклонена (код завершения ${status})")
                     }
@@ -123,31 +127,38 @@ pipeline {
             }
         }
 
-        // ЛР №8. Развертывание: резервная копия, копирование JAR-файла
-        // и конфигураций в каталог развертывания.
+        // ЛР №8. Развёртывание: резервная копия, копирование JAR-файла
+        // и конфигураций в каталог развёртывания.
         stage('Deploy') {
             steps {
                 script {
                     def deploy = env.DEPLOY_DIR
                     def jar = "target\\${env.APP_JAR_NAME}"
-                    echo "Stage: Deploy -> каталог развертывания ${deploy}"
+                    echo "Stage: Deploy -> каталог развёртывания ${deploy}"
 
-                    // 1. Проверка артефакта ДО копирования.
+                    // 1. Проверка артефакта и конфигураций ДО копирования.
                     bat "chcp 65001 >nul & if not exist \"${jar}\" (echo [DEPLOY FAIL] Артефакт ${jar} не найден & exit /b 1)"
-                    bat "chcp 65001 >nul & if not exist \"config\\dev.properties\" (echo [DEPLOY FAIL] Файл config\\dev.properties не найден & exit /b 1) & if not exist \"config\\test.properties\" (echo [DEPLOY FAIL] Файл config\\test.properties не найден & exit /b 1)"
+                    bat "chcp 65001 >nul & if not exist \"config\\dev.properties\" (echo [DEPLOY FAIL] Файл config\\dev.properties не найден & exit /b 1)"
+                    bat "chcp 65001 >nul & if not exist \"config\\test.properties\" (echo [DEPLOY FAIL] Файл config\\test.properties не найден & exit /b 1)"
 
-                    // 2. Подготовка структуры каталога развертывания.
+                    // 2. Подготовка структуры каталога развёртывания.
                     bat "chcp 65001 >nul & if not exist \"${deploy}\" mkdir \"${deploy}\" & if not exist \"${deploy}\\config\" mkdir \"${deploy}\\config\" & if not exist \"${deploy}\\backup\" mkdir \"${deploy}\\backup\" & echo [DEPLOY] Структура каталога развертывания готова"
 
                     // 3. Сохранение предыдущей версии (Backup).
-                    bat "chcp 65001 >nul & if exist \"${deploy}\\${env.APP_JAR_NAME}\" (echo [DEPLOY] Сохраняю предыдущую версию в backup & copy /Y \"${deploy}\\${env.APP_JAR_NAME}\" \"${deploy}\\backup\\previous-application.jar\" & echo [DEPLOY] Резервная копия создана) else (echo [DEPLOY] Предыдущей версии нет - первое развертывание)"
+                    // Служебный вывод copy (cmd.exe печатает его в системной
+                    // кодировке) отключается через > nul, результат выводится
+                    // собственной меткой.
+                    bat "chcp 65001 >nul & if exist \"${deploy}\\${env.APP_JAR_NAME}\" (echo [DEPLOY] Сохраняю предыдущую версию в backup & copy /Y \"${deploy}\\${env.APP_JAR_NAME}\" \"${deploy}\\backup\\previous-application.jar\" > nul & echo [DEPLOY] Резервная копия создана) else (echo [DEPLOY] Предыдущей версии нет - первое развертывание)"
 
                     // 4. Копирование результата сборки и конфигураций.
-                    bat "chcp 65001 >nul & copy /Y \"${jar}\" \"${deploy}\\${env.APP_JAR_NAME}\""
-                    bat "chcp 65001 >nul & copy /Y \"config\\dev.properties\" \"${deploy}\\config\\dev.properties\" & copy /Y \"config\\test.properties\" \"${deploy}\\config\\test.properties\""
+                    bat "chcp 65001 >nul & copy /Y \"${jar}\" \"${deploy}\\${env.APP_JAR_NAME}\" > nul & echo [DEPLOY] ${env.APP_JAR_NAME} скопирован в каталог развертывания"
+                    bat "chcp 65001 >nul & copy /Y \"config\\dev.properties\" \"${deploy}\\config\\dev.properties\" > nul & copy /Y \"config\\test.properties\" \"${deploy}\\config\\test.properties\" > nul & echo [DEPLOY] Конфигурации dev и test скопированы"
 
                     // 5. Проверка, что файлы действительно размещены.
-                    bat "chcp 65001 >nul & if not exist \"${deploy}\\${env.APP_JAR_NAME}\" (echo [DEPLOY FAIL] JAR-файл не скопирован в каталог развертывания & exit /b 1) & if not exist \"${deploy}\\config\\dev.properties\" (echo [DEPLOY FAIL] dev.properties не скопирован & exit /b 1) & if not exist \"${deploy}\\config\\test.properties\" (echo [DEPLOY FAIL] test.properties не скопирован & exit /b 1) & echo [DEPLOY OK] Файлы размещены в каталоге развертывания & dir \"${deploy}\""
+                    bat "chcp 65001 >nul & if not exist \"${deploy}\\${env.APP_JAR_NAME}\" (echo [DEPLOY FAIL] JAR-файл не скопирован в каталог развертывания & exit /b 1)"
+                    bat "chcp 65001 >nul & if not exist \"${deploy}\\config\\dev.properties\" (echo [DEPLOY FAIL] dev.properties не скопирован & exit /b 1)"
+                    bat "chcp 65001 >nul & if not exist \"${deploy}\\config\\test.properties\" (echo [DEPLOY FAIL] test.properties не скопирован & exit /b 1)"
+                    bat "chcp 65001 >nul & echo [DEPLOY OK] Файлы размещены в каталоге развертывания & dir \"${deploy}\""
                 }
             }
         }
@@ -166,7 +177,7 @@ pipeline {
                         def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${configFile}\" -Dapp.expected.environment=\"${params.ENVIRONMENT}\" -jar \"${deploy}\\${env.APP_JAR_NAME}\" > \"${runLog}\" 2>&1")
                         bat "chcp 65001 >nul & type \"${runLog}\""
                         if (status != 0) {
-                            def rollback = bat(returnStatus: true, script: "chcp 65001 >nul & if exist \"${deploy}\\backup\\previous-application.jar\" (echo [ROLLBACK] Восстанавливаю предыдущую версию & copy /Y \"${deploy}\\backup\\previous-application.jar\" \"${deploy}\\${env.APP_JAR_NAME}\" & echo [ROLLBACK] Предыдущая версия восстановлена) else (echo [ROLLBACK FAIL] Резервная копия отсутствует - откат невозможен & exit /b 1)")
+                            def rollback = bat(returnStatus: true, script: "chcp 65001 >nul & if exist \"${deploy}\\backup\\previous-application.jar\" (echo [ROLLBACK] Восстанавливаю предыдущую версию & copy /Y \"${deploy}\\backup\\previous-application.jar\" \"${deploy}\\${env.APP_JAR_NAME}\" > nul & echo [ROLLBACK] Предыдущая версия восстановлена) else (echo [ROLLBACK FAIL] Резервная копия отсутствует - откат невозможен & exit /b 1)")
                             if (rollback != 0) {
                                 error("Приложение завершилось с кодом ${status}. Откат невозможен: резервная копия предыдущей версии отсутствует")
                             }
