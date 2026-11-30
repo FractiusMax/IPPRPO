@@ -52,6 +52,7 @@ powershell -ExecutionPolicy Bypass -File D:\bbgg\hotel\scripts\run-mvn.ps1 -Args
 - Job `Lab8-Hotel` создан вручную: `C:\ProgramData\Jenkins\.jenkins\jobs\Lab8-Hotel\config.xml` (Pipeline script from SCM, ветка `*/main`, параметр `ENVIRONMENT`, SCM-триггер `H/2 * * * *`).
 - Credential `hotel-admin-token` (Secret text) создаётся **вручную в UI**: `credentials.xml` недоступен для записи.
 - Для проверки без основного экземпляра: отдельный Jenkins на `127.0.0.1:8090`, `JENKINS_HOME=D:\bbgg\jenkins-verify\jenkins_home`, плагины — junction на `C:\ProgramData\Jenkins\.jenkins\plugins`.
+- Запуск/остановка этого экземпляра: `scripts/start-jenkins-lab.ps1` и `... -Stop`. В нём уже есть Job `Lab8-Hotel`, Job `Lab8-Hotel-Rollback` и Credential.
 
 ## Журнал проблем
 
@@ -66,3 +67,5 @@ powershell -ExecutionPolicy Bypass -File D:\bbgg\hotel\scripts\run-mvn.ps1 -Args
 [2026-11-28] Проблема: удаление файлов командами `Remove-Item`/`rm` запрещено → Решение: `C:\Users\Хрюкало\.minimax\bin\mavis-trash.cmd -- "<target>"`.
 
 [2026-11-28] Проблема: в Groovy script console Jenkins нельзя `List.of(...)` (VerifyError на новых JDK) → Решение: `Arrays.asList(...)`; `CpsScmFlowDefinition` имеет только конструктор `(SCM, String)`; `ChoiceParameterDefinition` — `(String, String[], String)` и не имеет `getDefaultValue()`.
+
+[2026-11-30] Проблема: PowerShell-скрипт запуска Jenkins зависал в цикле ожидания готовности — 60 попыток `Invoke-WebRequest` с `TimeoutSec 5` давали до 7 минут, оболочка успевала отвалиться по таймауту, хотя Jenkins уже поднялся → Решение: `TimeoutSec 3`, максимум 60 попыток по 2 секунды + проверка, что процесс Jenkins ещё жив (`Get-JenkinsProcess`), иначе немедленный выход с журналом запуска. Скрипт: `scripts/start-jenkins-lab.ps1`.
