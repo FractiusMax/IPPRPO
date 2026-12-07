@@ -1,0 +1,304 @@
+// =============================================================================
+//  Лабораторная работа № 7 - управление конфигурацией (вариант 7 "Отель").
+//
+//  Отдельный пайплайн, не связанный с развёртыванием (ЛР № 8).
+//  Он показывает три свойства конфигурации:
+//
+//    1. конфигурация вынесена из исходного кода и из JAR-файла;
+//    2. окружение выбирается параметром сборки, а не перекомпиляцией;
+//    3. административный секрет не хранится в Git: в конфигурации есть
+//       только SHA-256 отпечаток, само значение приходит из Jenkins
+//       Credentials.
+//
+//  Этапы:
+//    Checkout           - получение кода из Git (Pipeline script from SCM)
+//    Build              - компиляция
+//    Test               - автоматические тесты
+//    Package            - сборка исполняемого application.jar
+//    Config Check       - проверка конфигурации выбранного окружения
+//    Config Separation  - конфигурация вне JAR, секрет вне Git
+//    Run Environments   - один JAR работает с двумя окружениями
+//    Secret Verification - сверка секрета с отпечатком из конфигурации
+//    Invalid Config     - ошибочная конфигурация не подменяется значениями
+//                          по умолчанию
+// =============================================================================
+pipeline {
+    agent any
+
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['dev', 'test'],
+            description: 'Окружение конфигурации приложения: dev или test'
+        )
+    }
+
+    environment {
+        // Полные пути: Jenkins не наследует пользовательские переменные PATH.
+        JAVA_EXE = 'C:\\Program Files\\Java\\jdk-25.0.4.1\\bin\\java.exe'
+        JAR_EXE = 'C:\\Program Files\\Java\\jdk-25.0.4.1\\bin\\jar.exe'
+        APP_JAR_NAME = 'application.jar'
+        // Каталог журналов проверок внутри рабочего каталога Jenkins.
+        REPORT_DIR = 'target\\lr7'
+    }
+
+    post {
+        success {
+            echo "ЛР №7: пайплайн завершён успешно, окружение '${params.ENVIRONMENT}'"
+        }
+        failure {
+            echo "ЛР №7: пайплайн завершён с ошибкой, окружение '${params.ENVIRONMENT}'"
+        }
+    }
+
+    stages {
+        // Checkout выполняет SCM-плагин Jenkins (Pipeline script from SCM):
+        // job забирает код из Git-репозитория по указанному Repository URL
+        // и ветке, после чего Jenkinsfile берётся из корня этого checkout.
+        stage('Checkout') {
+            steps {
+                echo 'Stage: Checkout -> SCM plugin (Pipeline script from SCM)'
+                echo "GIT_URL    = ${env.GIT_URL}"
+                echo "GIT_BRANCH = ${env.GIT_BRANCH}"
+                echo "GIT_COMMIT = ${env.GIT_COMMIT}"
+                bat 'chcp 65001 >nul & dir /B'
+            }
+        }
+
+        stage('Build') {
+            environment {
+                // JAVA_TOOL_OPTIONS наследуется всеми JVM, которые запускает
+                // Maven, включая отдельный процесс тестов surefire.
+                // Флаги -D в командной строке Maven действуют только на сам
+                // Maven, поэтому кириллица из тестов попадала в Console
+                // Output в системной кодировке.
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
+            steps {
+                echo 'Stage: Build -> mvn clean compile'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -DskipTests clean compile'
+            }
+        }
+
+        stage('Test') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
+            steps {
+                echo 'Stage: Test -> mvn test'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 test'
+            }
+        }
+
+        stage('Package') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
+            steps {
+                echo 'Stage: Package -> mvn package -DskipTests'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 package -DskipTests'
+            }
+        }
+
+        // ЛР №7. Приложение должно загрузить ВНЕШНИЙ файл конфигурации
+        // выбранного окружения и подтвердить его корректность.
+        stage('Config Check') {
+            steps {
+                script {
+                    def configPath = "config\\${params.ENVIRONMENT}.properties"
+                    echo "Stage: Config Check -> конфигурация окружения '${params.ENVIRONMENT}'"
+                    echo "Файл конфигурации: ${configPath}"
+                    bat "chcp 65001 >nul & if not exist \"${configPath}\" (echo [CONFIG-CHECK FAIL] Файл конфигурации не найден: ${configPath} & exit /b 1)"
+                    def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${configPath}\" -jar \"target\\${env.APP_JAR_NAME}\" --check-config")
+                    if (status != 0) {
+                        error("Конфигурация окружения '${params.ENVIRONMENT}' отклонена (код завершения ${status})")
+                    }
+                    echo "[CONFIG-CHECK OK] Конфигурация окружения '${params.ENVIRONMENT}' загружена и корректна"
+                }
+            }
+        }
+
+        // ЛР №7. Конфигурация отделена от кода, секрет - от репозитория.
+        stage('Config Separation') {
+            steps {
+                script {
+                    def jar = "target\\${env.APP_JAR_NAME}"
+                    def configPath = "config\\${params.ENVIRONMENT}.properties"
+                    def reportDir = env.REPORT_DIR
+                    echo 'Stage: Config Separation -> конфигурация вне JAR-файла, секрет вне Git'
+
+                    bat "chcp 65001 >nul & if not exist \"${reportDir}\" mkdir \"${reportDir}\""
+
+                    // 1. Файл с открытым секретом не должен попадать в checkout
+                    //    из репозитория: он добавлен в .gitignore.
+                    bat "chcp 65001 >nul & if exist \"config\\local.properties\" (echo [SECRET FAIL] Файл config/local.properties попал в репозиторий & exit /b 1)"
+                    bat "chcp 65001 >nul & echo [SECRET OK] Файл config/local.properties в checkout отсутствует - открытый секрет не хранится в Git"
+
+                    // 2. В конфигурации есть SHA-256 отпечаток секрета.
+                    def fingerprint = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"admin.token.sha256\" \"${configPath}\" > nul")
+                    if (fingerprint != 0) {
+                        error("В конфигурации ${configPath} нет отпечатка admin.token.sha256")
+                    }
+                    echo '[SECRET OK] В конфигурации хранится SHA-256 отпечаток секрета'
+
+                    // 3. Открытого значения секрета в конфигурации нет.
+                    def plain = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"app.admin.token\" \"${configPath}\" > nul")
+                    if (plain == 0) {
+                        error("В конфигурации ${configPath} найдено открытое значение секрета")
+                    }
+                    echo '[SECRET OK] Открытого значения секрета в конфигурации нет'
+
+                    // 4. Конфигураций окружений нет внутри JAR-файла.
+                    bat "chcp 65001 >nul & \"${env.JAR_EXE}\" tf \"${jar}\" > \"${reportDir}\\jar-entries.txt\""
+                    def insideDev = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"config/dev.properties\" \"${reportDir}\\jar-entries.txt\" > nul")
+                    def insideTest = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"config/test.properties\" \"${reportDir}\\jar-entries.txt\" > nul")
+                    if (insideDev == 0 || insideTest == 0) {
+                        error('Конфигурация окружения попала внутрь JAR-файла')
+                    }
+                    echo '[CONFIG-SEPARATION OK] Конфигурации окружений находятся вне JAR-файла'
+                }
+            }
+        }
+
+        // ЛР №7. Один и тот же JAR-файл запускается с разными конфигурациями:
+        // ограничения окружения меняются без пересборки приложения.
+        stage('Run Environments') {
+            steps {
+                script {
+                    def jar = "target\\${env.APP_JAR_NAME}"
+                    def reportDir = env.REPORT_DIR
+
+                    // Значение параметра конфигурации читается из самого файла
+                    // конфигурации, а не задаётся в пайплайне: так проверка
+                    // остаётся корректной при изменении настроек окружения.
+                    def configValue = { path, key ->
+                        def text = readFile(path)
+                        def pattern = '(?m)^\\s*' + key.replace('.', '\\.') + '\\s*=\\s*(.*)$'
+                        def matcher = (text =~ pattern)
+                        if (matcher.find()) {
+                            return matcher.group(1).trim()
+                        }
+                        return null
+                    }
+                    def jarHash = {
+                        def out = bat(returnStdout: true, script: 'chcp 65001 >nul & powershell -NoProfile -Command "(Get-FileHash \'target\\application.jar\' -Algorithm SHA256).Hash"')
+                        def matcher = (out =~ /[0-9a-fA-F]{64}/)
+                        if (matcher.find()) {
+                            return matcher.group(0).toLowerCase()
+                        }
+                        return null
+                    }
+
+                    echo 'Stage: Run Environments -> один JAR, два окружения, пересборки нет'
+
+                    def hashBefore = jarHash()
+                    echo "SHA-256 JAR до запусков: ${hashBefore}"
+
+                    ['dev', 'test'].each { envName ->
+                        def configFile = "config\\${envName}.properties"
+                        def runLog = "${reportDir}\\run-${envName}.log"
+                        def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${configFile}\" -Dapp.expected.environment=\"${envName}\" -jar \"${jar}\" > \"${runLog}\" 2>&1")
+                        if (status != 0) {
+                            bat "chcp 65001 >nul & type \"${runLog}\""
+                            error("Приложение завершилось с кодом ${status} на конфигурации ${envName}")
+                        }
+                        // Приложение подтвердило, что загрузило нужное окружение,
+                        // и успешно выполнило демонстрационный сценарий.
+                        bat "chcp 65001 >nul & findstr /C:\"[CONFIG] environment=${envName}\" \"${runLog}\" > nul"
+                        bat "chcp 65001 >nul & findstr /C:\"[RESULT] OK\" \"${runLog}\" > nul"
+                        bat "chcp 65001 >nul & findstr /C:\"[CONFIG] room.max.guests=\" \"${runLog}\""
+                    }
+
+                    // Ограничения окружений различаются и взяты из файлов
+                    // конфигурации, а не из исходного кода.
+                    def devMax = configValue('config/dev.properties', 'room.max.guests')
+                    def testMax = configValue('config/test.properties', 'room.max.guests')
+                    def devApplied = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"[CONFIG] room.max.guests=${devMax}\" \"${reportDir}\\run-dev.log\" > nul")
+                    def testApplied = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"[CONFIG] room.max.guests=${testMax}\" \"${reportDir}\\run-test.log\" > nul")
+                    if (devApplied != 0 || testApplied != 0) {
+                        error('Ограничения окружений не применились: конфигурация не влияет на поведение приложения')
+                    }
+                    echo "[ENV OK] dev (room.max.guests=${devMax}) и test (room.max.guests=${testMax}) заданы разными файлами конфигурации"
+
+                    // Между запусками JAR-файл не менялся: конфигурация внешняя.
+                    def hashAfter = jarHash()
+                    if (hashBefore == null || hashAfter == null || hashBefore != hashAfter) {
+                        error("JAR-файл изменился между запусками: ${hashBefore} -> ${hashAfter}")
+                    }
+                    echo "[EXTERNAL-CONFIG OK] JAR-файл не пересобирался, SHA-256 не изменился: ${hashAfter}"
+                }
+            }
+        }
+
+        // ЛР №7. Секрет приходит из Jenkins Credentials и сверяется с
+        // SHA-256 отпечатком из конфигурации окружения. Значение секрета
+        // не выводится в консоль и не хранится в репозитории.
+        stage('Secret Verification') {
+            steps {
+                script {
+                    def jar = "target\\${env.APP_JAR_NAME}"
+                    def reportDir = env.REPORT_DIR
+                    def runLog = "${reportDir}\\run-with-secret.log"
+                    echo 'Stage: Secret Verification -> секрет из Jenkins Credentials'
+
+                    withCredentials([string(credentialsId: 'hotel-admin-token', variable: 'HOTEL_ADMIN_TOKEN')]) {
+                        // 1. Отпечаток секрета совпадает с отпечатком в конфигурации.
+                        bat "chcp 65001 >nul & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\lr7-secret-check.ps1 -Environment ${params.ENVIRONMENT}"
+
+                        // 2. Приложение принимает секрет: административная отмена
+                        //    разрешена, отказ по неверному секрету получен.
+                        def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"config\\${params.ENVIRONMENT}.properties\" -jar \"${jar}\" > \"${runLog}\" 2>&1")
+                        if (status != 0) {
+                            bat "chcp 65001 >nul & type \"${runLog}\""
+                            error("Приложение завершилось с кодом ${status}")
+                        }
+                        bat "chcp 65001 >nul & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\lr7-secret-check.ps1 -Environment ${params.ENVIRONMENT} -RunLog \"${runLog}\""
+                    }
+                    echo '[SECRET OK] Секрет из Jenkins Credentials совпал с отпечатком в конфигурации и принят приложением'
+                }
+            }
+        }
+
+        // ЛР №7. Ошибочная конфигурация не подменяется значениями по
+        // умолчанию: приложение завершается с кодом 2 и понятным описанием.
+        stage('Invalid Config') {
+            steps {
+                script {
+                    def jar = "target\\${env.APP_JAR_NAME}"
+                    def reportDir = env.REPORT_DIR
+                    def fingerprint = configValue("config/${params.ENVIRONMENT}.properties", 'admin.token.sha256')
+                    echo 'Stage: Invalid Config -> ошибочная конфигурация не подменяется значениями по умолчанию'
+
+                    bat "chcp 65001 >nul & if not exist \"${reportDir}\" mkdir \"${reportDir}\""
+
+                    def broken = [
+                        [name: 'missing-parameter',
+                         content: "# invalid configuration: parameter room.max.guests is absent\napp.name=HotelSystem\napp.environment=dev\nbooking.min.nights=2\nadmin.token.sha256=${fingerprint}\n"],
+                        [name: 'wrong-type',
+                         content: "# invalid configuration: room.max.guests is not a number\napp.name=HotelSystem\napp.environment=dev\nroom.max.guests=abc\nbooking.min.nights=2\nadmin.token.sha256=${fingerprint}\n"]
+                    ]
+
+                    broken.each { item ->
+                        def path = "${reportDir}/broken-${item.name}.properties"
+                        writeFile file: path, text: item.content
+                        def log = "${reportDir}/run-${item.name}.log"
+                        def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${path}\" -jar \"${jar}\" > \"${log}\" 2>&1")
+                        if (status != 2) {
+                            bat "chcp 65001 >nul & type \"${log}\""
+                            error("Конфигурация ${item.name}: ожидался код завершения 2, получен ${status}")
+                        }
+                        def marker = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"CONFIG-ERROR\" \"${log}\" > nul")
+                        if (marker != 0) {
+                            error("Конфигурация ${item.name}: в журнале нет сообщения CONFIG-ERROR")
+                        }
+                        def key = bat(returnStatus: true, script: "chcp 65001 >nul & findstr /C:\"room.max.guests\" \"${log}\" > nul")
+                        if (key != 0) {
+                            error("Конфигурация ${item.name}: в сообщении об ошибке нет имени ошибочного параметра")
+                        }
+                        echo "[INVALID-CONFIG OK] ${item.name}: ошибка обнаружена, значение по умолчанию не подставлено"
+                    }
+                }
+            }
+        }
+    }
+}
