@@ -171,25 +171,33 @@ pipeline {
                     // Значение параметра конфигурации читается из самого файла
                     // конфигурации, а не задаётся в пайплайне: так проверка
                     // остаётся корректной при изменении настроек окружения.
-                    // Регулярное выражение применяется через findAll: объект
-                    // Matcher нельзя хранить в переменной пайплайна - Jenkins
-                    // сериализует состояние скрипта на паузах между этапами,
-                    // а Matcher не сериализуется (NotSerializableException).
+                    // Разбор выполняется обычными строковыми операциями:
+                    // Groovy-песочница Jenkins не разрешает findAll(String),
+                    // а объект Matcher нельзя хранить в состоянии пайплайна -
+                    // Jenkins сериализует его на паузах между шагами.
                     def configValue = { path, key ->
                         def text = readFile(path)
-                        def found = text.findAll('(?m)^\\s*' + key.replace('.', '\\.') + '\\s*=\\s*(.*)$')
-                        if (!found.isEmpty()) {
-                            return found[0][1].trim()
+                        def value = null
+                        for (def line : text.split('\n')) {
+                            def trimmed = line.trim()
+                            if (trimmed.startsWith(key + '=')) {
+                                value = trimmed.substring(key.length() + 1).trim()
+                                break
+                            }
                         }
-                        return null
+                        return value
                     }
                     def jarHash = {
                         def out = bat(returnStdout: true, script: 'chcp 65001 >nul & powershell -NoProfile -Command "(Get-FileHash \'target\\application.jar\' -Algorithm SHA256).Hash"')
-                        def found = out.findAll(/[0-9a-fA-F]{64}/)
-                        if (!found.isEmpty()) {
-                            return found[0].toLowerCase()
+                        def hash = null
+                        for (def line : out.split('\n')) {
+                            def trimmed = line.trim()
+                            if (trimmed.matches('[0-9a-fA-F]{64}')) {
+                                hash = trimmed.toLowerCase()
+                                break
+                            }
                         }
-                        return null
+                        return hash
                     }
 
                     echo 'Stage: Run Environments -> один JAR, два окружения, пересборки нет'
@@ -272,14 +280,21 @@ pipeline {
                     // Отпечаток секрета читается из файла конфигурации
                     // выбранного окружения: ошибочные конфигурации создаются
                     // на его основе, поэтому остаются валидными по составу.
-                    // findAll вместо Matcher: состояние пайплайна сериализуется
-                    // на паузах, а Matcher не сериализуется.
+                    // Разбор - обычными строковыми операциями: findAll(String)
+                    // запрещён песочницей Jenkins, а Matcher не сериализуется
+                    // в состоянии пайплайна.
                     def configText = readFile("config/${params.ENVIRONMENT}.properties")
-                    def fingerprintRows = configText.findAll(/(?m)^\s*admin\.token\.sha256\s*=\s*([0-9a-fA-F]{64})\s*$/)
-                    if (fingerprintRows.isEmpty()) {
+                    def fingerprint = null
+                    for (def line : configText.split('\n')) {
+                        def trimmed = line.trim()
+                        if (trimmed.startsWith('admin.token.sha256=')) {
+                            fingerprint = trimmed.substring('admin.token.sha256='.length()).trim()
+                            break
+                        }
+                    }
+                    if (fingerprint == null) {
                         error("В конфигурации config/${params.ENVIRONMENT}.properties нет отпечатка admin.token.sha256")
                     }
-                    def fingerprint = fingerprintRows[0][1]
                     echo 'Stage: Invalid Config -> ошибочная конфигурация не подменяется значениями по умолчанию'
 
                     bat "chcp 65001 >nul & if not exist \"${reportDir}\" mkdir \"${reportDir}\""
