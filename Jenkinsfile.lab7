@@ -266,7 +266,15 @@ pipeline {
                 script {
                     def jar = "target\\${env.APP_JAR_NAME}"
                     def reportDir = env.REPORT_DIR
-                    def fingerprint = configValue("config/${params.ENVIRONMENT}.properties", 'admin.token.sha256')
+                    // Отпечаток секрета читается из файла конфигурации
+                    // выбранного окружения: ошибочные конфигурации создаются
+                    // на его основе, поэтому остаются валидными по составу.
+                    def configText = readFile("config/${params.ENVIRONMENT}.properties")
+                    def fingerprintMatcher = (configText =~ /(?m)^\s*admin\.token\.sha256\s*=\s*([0-9a-fA-F]{64})\s*$/)
+                    if (!fingerprintMatcher.find()) {
+                        error("В конфигурации config/${params.ENVIRONMENT}.properties нет отпечатка admin.token.sha256")
+                    }
+                    def fingerprint = fingerprintMatcher.group(1)
                     echo 'Stage: Invalid Config -> ошибочная конфигурация не подменяется значениями по умолчанию'
 
                     bat "chcp 65001 >nul & if not exist \"${reportDir}\" mkdir \"${reportDir}\""
