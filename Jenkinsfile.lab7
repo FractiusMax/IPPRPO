@@ -307,9 +307,12 @@ pipeline {
                     ]
 
                     broken.each { item ->
-                        def path = "${reportDir}/broken-${item.name}.properties"
+                        // Пути только с обратным слэшем: findstr воспринимает
+                        // прямой слэш в пути как начало ключа поиска и файл
+                        // не находит ("FINDSTR: Cannot open ...").
+                        def path = "${reportDir}\\broken-${item.name}.properties"
                         writeFile file: path, text: item.content
-                        def log = "${reportDir}/run-${item.name}.log"
+                        def log = "${reportDir}\\run-${item.name}.log"
                         def status = bat(returnStatus: true, script: "chcp 65001 >nul & \"${env.JAVA_EXE}\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dapp.config=\"${path}\" -jar \"${jar}\" > \"${log}\" 2>&1")
                         if (status != 2) {
                             bat "chcp 65001 >nul & type \"${log}\""
