@@ -1,0 +1,19 @@
+# =============================================================================
+#  Provisioning Data Source для Grafana (ЛР № 9).
+#
+#  Grafana получает данные из Prometheus, который работает на этой же машине.
+#  Контейнер Grafana обращается к хосту через host.docker.internal.
+# =============================================================================
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://host.docker.internal:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      timeInterval: 5s
+      httpMethod: POST

@@ -1,27 +1,4 @@
-// =============================================================================
-//  Лабораторная работа № 7 - управление конфигурацией (вариант 7 "Отель").
-//
-//  Отдельный пайплайн, не связанный с развёртыванием (ЛР № 8).
-//  Он показывает три свойства конфигурации:
-//
-//    1. конфигурация вынесена из исходного кода и из JAR-файла;
-//    2. окружение выбирается параметром сборки, а не перекомпиляцией;
-//    3. административный секрет не хранится в Git: в конфигурации есть
-//       только SHA-256 отпечаток, само значение приходит из Jenkins
-//       Credentials.
-//
-//  Этапы:
-//    Checkout           - получение кода из Git (Pipeline script from SCM)
-//    Build              - компиляция
-//    Test               - автоматические тесты
-//    Package            - сборка исполняемого application.jar
-//    Config Check       - проверка конфигурации выбранного окружения
-//    Config Separation  - конфигурация вне JAR, секрет вне Git
-//    Run Environments   - один JAR работает с двумя окружениями
-//    Secret Verification - сверка секрета с отпечатком из конфигурации
-//    Invalid Config     - ошибочная конфигурация не подменяется значениями
-//                          по умолчанию
-// =============================================================================
+
 pipeline {
     agent any
 
@@ -87,6 +64,25 @@ pipeline {
             steps {
                 echo 'Stage: Test -> mvn test'
                 bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 test'
+            }
+        }
+
+        // ЛР №9. Проверки надёжности: запускаются только тесты надёжности
+        // из пакета hotel.reliability. Этап расположен ДО Package: при
+        // неуспешном результате Jenkins останавливает выполнение Pipeline.
+        stage('Reliability Testing') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
+            steps {
+                echo 'Stage: Reliability Testing -> mvn test -Dtest=hotel.reliability.BookingReliabilityTest,hotel.reliability.FailureSimulationTest'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 test -Dtest=hotel.reliability.BookingReliabilityTest,hotel.reliability.FailureSimulationTest -Dsurefire.failIfNoSpecifiedTests=true'
+                script {
+                    def report = 'target\\surefire-reports\\TEST-hotel.reliability.BookingReliabilityTest.xml'
+                    bat "chcp 65001 >nul & if not exist \"${report}\" (echo [RELIABILITY FAIL] Отчёт тестов надёжности не найден: ${report} & exit /b 1)"
+                    bat "chcp 65001 >nul & findstr /C:\"tests=\" \"${report}\" > nul"
+                    echo '[RELIABILITY OK] Дополнительные тесты надёжности выполнены и прошли успешно'
+                }
             }
         }
 

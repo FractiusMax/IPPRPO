@@ -25,7 +25,15 @@ import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-
+/**
+ * Проверка показателей приложения.
+ *
+ * <p>ЛР №9: счётчик операций стал счётчиком с меткой результата
+ * ({@code result=success|error}), поэтому в экспозиции Prometheus появляются
+ * серии {@code application_operations_total{result="success"}} и
+ * {@code application_operations_total{result="error"}}, а общее количество
+ * операций определяется суммированием обеих серий.</p>
+ */
 class MetricsTest {
 
     private static final LocalDate CHECK_IN = LocalDate.of(2026, 4, 1);
@@ -56,16 +64,26 @@ class MetricsTest {
         return counter.count();
     }
 
+    private double operationsValue(String result) {
+        return registry.find(ApplicationMetrics.OPERATIONS)
+                .tag(ApplicationMetrics.TAG_RESULT, result)
+                .counter()
+                .count();
+    }
+
     @Test
     void successfulBookingIncrementsOperationAndBookingMetrics() {
         service.book(guest, room, CHECK_IN, CHECK_OUT);
 
-        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS), 0.0001);
-        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS_SUCCESS), 0.0001);
-        assertEquals(0.0, counterValue(ApplicationMetrics.OPERATIONS_ERROR), 0.0001);
+        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS_ATTEMPTS), 0.0001);
+        assertEquals(1.0, operationsValue(ApplicationMetrics.RESULT_SUCCESS), 0.0001);
+        assertEquals(0.0, operationsValue(ApplicationMetrics.RESULT_ERROR), 0.0001);
+        assertEquals(0.0, counterValue(ApplicationMetrics.ERRORS), 0.0001);
         assertEquals(1.0, counterValue(ApplicationMetrics.BOOKINGS), 0.0001);
         assertEquals(0.0, counterValue(ApplicationMetrics.BOOKINGS_CONFLICT), 0.0001);
         assertEquals(0.0, counterValue(ApplicationMetrics.BOOKINGS_ERROR), 0.0001);
+        assertEquals(1.0, counterValue(ApplicationMetrics.NOTIFICATIONS), 0.0001);
+        assertEquals(0.0, counterValue(ApplicationMetrics.NOTIFICATIONS_FAILURE), 0.0001);
     }
 
     @Test
@@ -77,9 +95,10 @@ class MetricsTest {
                 service.book(other, room, CHECK_IN.plusDays(1), CHECK_OUT.plusDays(1))
         );
 
-        assertEquals(2.0, counterValue(ApplicationMetrics.OPERATIONS), 0.0001);
-        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS_SUCCESS), 0.0001);
-        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS_ERROR), 0.0001);
+        assertEquals(2.0, counterValue(ApplicationMetrics.OPERATIONS_ATTEMPTS), 0.0001);
+        assertEquals(1.0, operationsValue(ApplicationMetrics.RESULT_SUCCESS), 0.0001);
+        assertEquals(1.0, operationsValue(ApplicationMetrics.RESULT_ERROR), 0.0001);
+        assertEquals(1.0, counterValue(ApplicationMetrics.ERRORS), 0.0001);
         assertEquals(1.0, counterValue(ApplicationMetrics.BOOKINGS_CONFLICT), 0.0001);
         assertEquals(0.0, counterValue(ApplicationMetrics.BOOKINGS_ERROR), 0.0001);
     }
@@ -91,8 +110,10 @@ class MetricsTest {
                 service.book(other, room, CHECK_OUT, CHECK_IN)
         );
 
-        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS), 0.0001);
-        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS_ERROR), 0.0001);
+        assertEquals(1.0, counterValue(ApplicationMetrics.OPERATIONS_ATTEMPTS), 0.0001);
+        assertEquals(0.0, operationsValue(ApplicationMetrics.RESULT_SUCCESS), 0.0001);
+        assertEquals(1.0, operationsValue(ApplicationMetrics.RESULT_ERROR), 0.0001);
+        assertEquals(1.0, counterValue(ApplicationMetrics.ERRORS), 0.0001);
         assertEquals(1.0, counterValue(ApplicationMetrics.BOOKINGS_ERROR), 0.0001);
         assertEquals(0.0, counterValue(ApplicationMetrics.BOOKINGS), 0.0001);
     }
@@ -108,13 +129,15 @@ class MetricsTest {
                 service.book(other, room, CHECK_OUT, CHECK_IN)
         );
 
-        double operations = counterValue(ApplicationMetrics.OPERATIONS);
-        double success = counterValue(ApplicationMetrics.OPERATIONS_SUCCESS);
-        double error = counterValue(ApplicationMetrics.OPERATIONS_ERROR);
+        double attempts = counterValue(ApplicationMetrics.OPERATIONS_ATTEMPTS);
+        double success = operationsValue(ApplicationMetrics.RESULT_SUCCESS);
+        double error = operationsValue(ApplicationMetrics.RESULT_ERROR);
+        double errors = counterValue(ApplicationMetrics.ERRORS);
         double conflict = counterValue(ApplicationMetrics.BOOKINGS_CONFLICT);
         double bookingError = counterValue(ApplicationMetrics.BOOKINGS_ERROR);
 
-        assertEquals(operations, success + error, 0.0001);
+        assertEquals(attempts, success + error, 0.0001);
+        assertEquals(error, errors, 0.0001);
         assertEquals(success, counterValue(ApplicationMetrics.BOOKINGS), 0.0001);
         assertEquals(error, conflict + bookingError, 0.0001);
     }
@@ -141,6 +164,33 @@ class MetricsTest {
 
         assertTrue(exposition.contains("application_operations_total"),
                 "В экспозиции нет метрики application_operations_total");
+    }
+
+    @Test
+    void prometheusExpositionContainsReliabilityMetrics() {
+        service.book(guest, room, CHECK_IN, CHECK_OUT);
+        Guest other = new Guest(2, "Петров");
+        assertThrows(IllegalArgumentException.class, () ->
+                service.book(other, room, CHECK_OUT, CHECK_IN)
+        );
+
+        PrometheusMeterRegistry prometheusRegistry =
+                new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        ApplicationMetrics prometheusMetrics = new ApplicationMetrics(prometheusRegistry);
+        BookingService prometheusService =
+                new BookingService(new InMemoryBookingRepository(), TestConfigs.dev(), prometheusMetrics);
+        prometheusService.book(guest, room, CHECK_IN, CHECK_OUT);
+
+        String exposition = prometheusRegistry.scrape();
+
+        assertTrue(exposition.contains("application_operations_total{result=\"success\"}"),
+                "В экспозиции нет метрики application_operations_total{result=\"success\"}");
+        assertTrue(exposition.contains("application_operations_total{result=\"error\"}"),
+                "В экспозиции нет метрики application_operations_total{result=\"error\"}");
+        assertTrue(exposition.contains("application_errors_total"),
+                "В экспозиции нет метрики application_errors_total");
+        assertTrue(exposition.contains("hotel_notifications_failure_total"),
+                "В экспозиции нет метрики hotel_notifications_failure_total");
     }
 
     @Test

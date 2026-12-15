@@ -1,0 +1,19 @@
+# =============================================================================
+#  Provisioning Dashboard для Grafana (ЛР № 9).
+#
+#  Dashboard загружается из каталога с JSON-файлами при старте Grafana.
+# =============================================================================
+apiVersion: 1
+
+providers:
+  - name: 'hotel'
+    orgId: 1
+    folder: 'Hotel'
+    folderUid: hotel
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

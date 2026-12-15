@@ -84,6 +84,28 @@ pipeline {
             }
         }
 
+        // ЛР №9. Проверки надёжности: запускаются только тесты надёжности
+        // из пакета hotel.reliability (негативные сценарии, граничные
+        // значения, моделирование сбоев и восстановление после ошибок).
+        // Этап расположен ДО Package и Deploy: если проверки надёжности
+        // завершились неуспешно, Jenkins останавливает выполнение Pipeline,
+        // и неуспешная версия приложения не разворачивается.
+        stage('Reliability Testing') {
+            environment {
+                JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'
+            }
+            steps {
+                echo 'Stage: Reliability Testing -> mvn test -Dtest=hotel.reliability.BookingReliabilityTest,hotel.reliability.FailureSimulationTest'
+                bat 'chcp 65001 >nul & "C:\\Program Files\\Apache\\Maven\\apache-maven-3.9.16\\bin\\mvn.cmd" -B -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 test -Dtest=hotel.reliability.BookingReliabilityTest,hotel.reliability.FailureSimulationTest -Dsurefire.failIfNoSpecifiedTests=true'
+                script {
+                    def report = 'target\\surefire-reports\\TEST-hotel.reliability.BookingReliabilityTest.xml'
+                    bat "chcp 65001 >nul & if not exist \"${report}\" (echo [RELIABILITY FAIL] Отчёт тестов надёжности не найден: ${report} & exit /b 1)"
+                    bat "chcp 65001 >nul & findstr /C:\"tests=\" \"${report}\" > nul"
+                    echo '[RELIABILITY OK] Дополнительные тесты надёжности выполнены и прошли успешно'
+                }
+            }
+        }
+
         stage('Package') {
             environment {
                 JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dstderr.encoding=UTF-8'

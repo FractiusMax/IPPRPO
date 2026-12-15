@@ -38,16 +38,28 @@ public final class Config {
     }
 
     public static String get(String key) {
+        String property = System.getProperty(key);
+        if (property != null && !property.trim().isEmpty()) {
+            return property.trim();
+        }
+        String environment = System.getenv(key.toUpperCase().replace('.', '_'));
+        if (environment != null && !environment.trim().isEmpty()) {
+            return environment.trim();
+        }
         return PROPS.getProperty(key);
     }
 
     public static String get(String key, String defaultValue) {
-        return PROPS.getProperty(key, defaultValue);
+        String value = get(key);
+        if (value == null) {
+            return defaultValue;
+        }
+        return value;
     }
 
 
     public static int getInt(String key, int defaultValue) {
-        String value = PROPS.getProperty(key);
+        String value = get(key);
         if (value == null) {
             return defaultValue;
         }

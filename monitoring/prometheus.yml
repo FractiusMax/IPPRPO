@@ -1,0 +1,26 @@
+# =============================================================================
+#  Prometheus — конфигурация сбора метрик приложения «Отель» (ЛР № 9).
+#
+#  Запуск:
+#     D:\bbgg\monitoring\prometheus-3.16.0.windows-amd64\prometheus.exe `
+#       --config.file=D:\bbgg\hotel\monitoring\prometheus.yml `
+#       --storage.tsdb.path=D:\bbgg\monitoring\prometheus-data `
+#       --web.listen-address=:9090
+#
+#  Приложение публикует метрики в формате Prometheus по адресу
+#  http://localhost:8081/metrics (метка job: hotel-system).
+# =============================================================================
+
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  scrape_timeout: 4s
+
+scrape_configs:
+  - job_name: 'hotel-system'
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['localhost:8081']
+        labels:
+          application: 'hotel-system'

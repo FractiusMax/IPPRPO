@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -87,14 +88,18 @@ class LoggingScenarioTest {
     }
 
     @Test
-    void invalidRequestIsLoggedWithErrorLevel() {
+    void invalidRequestIsLoggedWithWarnLevel() {
+        // ЛР №9: отказ из-за некорректных входных данных — это ожидаемая
+        // ситуация, поэтому она регистрируется уровнем WARN, а не ERROR.
+        // Уровень ERROR остаётся для неожиданных технических ошибок.
         assertThrows(IllegalArgumentException.class,
                 () -> service.book(new Guest(1, "Иванов"), new Room(101, "Стандарт"),
                         LocalDate.of(2026, 4, 10), LocalDate.of(2026, 4, 1)));
 
-        assertTrue(levels().contains(Level.ERROR));
+        assertTrue(levels().contains(Level.WARN));
         assertTrue(messages().stream()
                 .anyMatch(message -> message.contains("Некорректный запрос на бронирование")));
+        assertFalse(levels().contains(Level.ERROR));
     }
 
     @Test
